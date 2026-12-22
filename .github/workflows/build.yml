@@ -57,7 +57,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Wi-Fi-Monitor
-      - run: gh release create "$TAG" Wi-Fi-Monitor.zip --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+      # GitHubの画面から公開した場合はリリースが既にあるので、.app の添付だけを行う
+      - run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Wi-Fi-Monitor.zip --clobber
+          else
+            gh release create "$TAG" Wi-Fi-Monitor.zip --verify-tag --title "$TAG" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}

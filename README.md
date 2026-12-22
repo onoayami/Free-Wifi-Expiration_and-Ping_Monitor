@@ -82,7 +82,7 @@ pip install py2app
 python setup.py py2app
 ```
 
-`v` で始まるタグをプッシュすると、GitHub Actions が .app をビルドしてリリースを作成します。
+GitHubの画面で `v` で始まるタグのリリースを公開するか、タグをプッシュすると、GitHub Actions が .app をビルドしてリリースに添付します。
 
 ---
 
