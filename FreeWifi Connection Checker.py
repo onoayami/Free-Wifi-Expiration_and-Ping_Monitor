@@ -9,6 +9,9 @@ import os
 import re
 import threading
 import logging
+import sys
+
+import autostart
 
 # PyObjCの動的属性(NSAlert等)を型チェッカーが認識できず誤検知を出すため、Any扱いにする
 AppKit = cast(Any, _AppKit)
@@ -21,7 +24,7 @@ if not logger.handlers:
     logger.setLevel(_log_level)
     _formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
     try:
-        _file_handler = logging.FileHandler(os.path.expanduser("~/.wifimonitor.log"))
+        _file_handler = logging.FileHandler(os.path.expanduser("~/.wifimonitor.log"), encoding="utf-8")
         _file_handler.setFormatter(_formatter)
         logger.addHandler(_file_handler)
     except Exception:
@@ -31,10 +34,12 @@ if not logger.handlers:
     logger.addHandler(_stream_handler)
 
 # Macの下のDock（メニューバー）に実行中のPythonアイコンを表示しないための設定
-info = AppKit.NSBundle.mainBundle().infoDictionary()  # type: ignore[attr-defined]
-info['LSUIElement'] = '1'
-# macOSに通知を許可させるためのダミーのアプリ識別子（Bundle ID）を設定
-info['CFBundleIdentifier'] = 'com.python.wifimonitor'
+# （.app の場合は setup.py で Info.plist に設定済みのため、ソースから起動した時だけ行う）
+if not autostart.is_app():
+    info = AppKit.NSBundle.mainBundle().infoDictionary()  # type: ignore[attr-defined]
+    info['LSUIElement'] = '1'
+    # macOSに通知を許可させるためのダミーのアプリ識別子（Bundle ID）を設定
+    info['CFBundleIdentifier'] = 'com.python.wifimonitor'
 
 class WiFiMonitorApp(rumps.App):
     def __init__(self):
@@ -68,7 +73,10 @@ class WiFiMonitorApp(rumps.App):
 
         # --- VPN機能の設定・状態保持 ---
         self.settings_path = os.path.expanduser("~/.wifimonitor_settings.json")
-        self.vpn_feature_enabled = bool(self.load_settings().get("vpn_feature_enabled", False))
+        settings = self.load_settings()
+        self.vpn_feature_enabled = bool(settings.get("vpn_feature_enabled", False))
+        # 自動起動・常時起動（.app のみ。既定でON）
+        self.auto_start_enabled = bool(settings.get("auto_start_enabled", True))
         self.vpn_connected = False  # 現在VPNに接続しているか
         self.vpn_name = None        # 接続中VPNの名前
         self._last_vpn_state = None # メニュー再描画最適化用キャッシュ
@@ -146,12 +154,75 @@ class WiFiMonitorApp(rumps.App):
 
         self.vpn_settings_item = rumps.MenuItem("🔐 VPN接続 表示設定", callback=self.open_settings)
         self.settings_menu.add(self.vpn_settings_item)
+        self.auto_start_menu = rumps.MenuItem("🚀 自動起動・常時起動", callback=self.toggle_auto_start)
+        if autostart.is_app():
+            self.settings_menu.add(self.auto_start_menu)
         self.menu.add(self.settings_menu)
 
         # この後ろに rumps が自動で Quit ボタンを追加する
+        self._update_auto_start_menu()
+        rumps.events.before_quit.register(self._before_quit)
+
+        # Wi-Fi名の取得に必要な位置情報の許可を求める（許可済みなら何も表示されない）
+        if autostart.is_app():
+            self._request_location_permission()
 
         # VPN機能の有効/無効に応じてVPN表示欄の表示状態を初期化する
         self._update_vpn_menu_visibility()
+
+    def _request_location_permission(self):
+        try:
+            import CoreLocation
+            # 解放されると確認画面が消えるため、参照を保持しておく
+            self._location_manager = CoreLocation.CLLocationManager.alloc().init()  # type: ignore[attr-defined]
+            self._location_manager.requestWhenInUseAuthorization()
+        except Exception:
+            logger.debug("位置情報の許可リクエストに失敗", exc_info=True)
+
+    def _update_auto_start_menu(self):
+        self.auto_start_menu.state = int(self.auto_start_enabled)
+        restarts = autostart.is_managed() and self.auto_start_enabled
+        self.quit_button.title = "Quit（自動で再起動します）" if restarts else "Quit"
+
+    def toggle_auto_start(self, _):
+        """ 自動起動・常時起動のON/OFFを切り替える """
+        enable = not self.auto_start_enabled
+        if enable and not autostart.is_managed() and autostart.is_temporary_location():
+            show_move_to_applications_alert()
+            return
+        try:
+            if not enable:
+                autostart.disable()
+            elif autostart.is_managed():
+                autostart.enable_while_managed()
+        except Exception:
+            logger.warning("自動起動の設定変更に失敗", exc_info=True)
+            rumps.alert("エラー", "自動起動の設定を変更できませんでした。")
+            return
+        self.auto_start_enabled = enable
+        self.save_settings()
+        self._update_auto_start_menu()
+
+        if not enable:
+            rumps.alert("自動起動・常時起動をOFFにしました", "次に Quit を押すと、再起動せずに終了します。")
+        elif not autostart.is_managed():
+            # 以後は launchd が起動したアプリに引き継ぐ
+            if autostart.hand_over():
+                rumps.quit_application()
+            else:
+                rumps.alert("エラー", "自動起動を登録できませんでした。")
+
+    def _before_quit(self):
+        # 終了後のメニューバーにアイコンが残らないよう、明示的に取り除く
+        try:
+            AppKit.NSStatusBar.systemStatusBar().removeStatusItem_(self._nsapp.nsstatusitem)
+        except Exception:
+            logger.debug("メニューバーアイコンの削除に失敗", exc_info=True)
+        if autostart.is_managed() and not self.auto_start_enabled:
+            try:
+                autostart.stop_restarting()
+            except Exception:
+                logger.warning("常時起動の解除に失敗", exc_info=True)
 
     @staticmethod
     def escape_for_applescript(text):
@@ -203,7 +274,10 @@ class WiFiMonitorApp(rumps.App):
         """ アプリ設定をJSONに保存する """
         try:
             with open(self.settings_path, "w", encoding="utf-8") as f:
-                json.dump({"vpn_feature_enabled": self.vpn_feature_enabled}, f, ensure_ascii=False, indent=2)
+                json.dump({
+                    "vpn_feature_enabled": self.vpn_feature_enabled,
+                    "auto_start_enabled": self.auto_start_enabled,
+                }, f, ensure_ascii=False, indent=2)
         except Exception:
             logger.debug("settings の保存に失敗", exc_info=True)
 
@@ -502,6 +576,12 @@ class WiFiMonitorApp(rumps.App):
             else:
                 new_ssid = self.current_ssid
             ssid_changed = self.current_ssid is not None and new_ssid is not None and self.current_ssid != new_ssid
+            # 起動後に位置情報が許可されるなどして、後からSSIDが判明した場合
+            if self.is_online and self.current_ssid is None and new_ssid:
+                if new_ssid in self.safe_ssids:
+                    ssid_changed = True  # 非通知Wi-Fiだったので、下の切り替え処理に任せる
+                else:
+                    self.current_ssid = new_ssid
             # 【オフライン -> オンライン】に切り替わった瞬間 または SSIDが変わった瞬間
             if not getattr(self, "is_online", False) or ssid_changed:
                 with self._state_lock:
@@ -1356,8 +1436,26 @@ class WiFiMonitorApp(rumps.App):
         except Exception:
             logger.debug("VPN/ネットワーク設定画面の起動に失敗", exc_info=True)
 
-if __name__ == "__main__":
-    print("🔄 WiFi Monitorを起動しています...（終了するには Ctrl+C を押してください）")
+def show_move_to_applications_alert():
+    AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+    rumps.alert(
+        "「アプリケーション」フォルダに移動してください",
+        "今の場所からは自動起動を設定できません。\n"
+        "Wi-Fi Monitor を「アプリケーション」フォルダに移動してから、開き直してください。"
+    )
+
+
+def main():
+    if not autostart.is_app():
+        print("🔄 WiFi Monitorを起動しています...（終了するには Ctrl+C を押してください）")
     app = WiFiMonitorApp()
-    print("✅ メニューバーへの登録を試みました。Macの画面右上を確認してください。")
+    if autostart.is_app() and not autostart.is_managed() and app.auto_start_enabled:
+        if autostart.is_temporary_location():
+            show_move_to_applications_alert()
+        elif autostart.hand_over():
+            sys.exit(0)  # 以後は launchd が起動したアプリが動き続ける
     app.run()
+
+
+if __name__ == "__main__":
+    main()

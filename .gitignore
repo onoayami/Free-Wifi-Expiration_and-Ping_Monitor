@@ -16,3 +16,7 @@ __pycache__/
 test_*.py
 fix_order.py
 
+
+# Build
+build/
+dist/

@@ -1,0 +1,4 @@
+rumps==0.4.0
+pyobjc-framework-Cocoa
+pyobjc-framework-CoreWLAN
+pyobjc-framework-CoreLocation

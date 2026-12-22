@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="128" alt="">
+
 # Wi-Fi Monitor (Free Wi-Fi Connection Checker)
 
 macOSのメニューバーに常駐し、**フリーWi-Fiの時間制限**や**通信状態**をスマートに見守るツールです。
@@ -38,34 +40,49 @@ macOSのメニューバーに常駐し、**フリーWi-Fiの時間制限**や**�
 
 ## 🖥 動作環境
 
-- macOS（Apple Silicon / Intel どちらも可）
-- Python 3.9 以上
+- macOS 11 以降（Apple Silicon / Intel どちらも可）
 
 ---
 
-## 📦 セットアップ
+## 📦 インストール
+
+1. [Releases](https://github.com/onoayami/Free-Wifi-Expiration_and-Ping_Monitor/releases) から `Wi-Fi-Monitor.zip` をダウンロードして展開します。
+2. `Wi-Fi Monitor.app` を**「アプリケーション」フォルダに移動**します。
+3. ダブルクリックで開きます。Appleの公証を受けていないアプリのため、初回は警告が出て開けません。
+   **システム設定 → プライバシーとセキュリティ** の下の方にある **「このまま開く」** を押してください。
+4. 位置情報の許可を求められたら許可してください（接続中のWi-Fi名の取得に使います）。
+
+起動すると、画面右上のメニューバーに表示されます。Dockには表示されません。
+
+### 🚀 自動起動・常時起動
+
+一度開くと、次回からはMacへのログイン時に自動で起動します。
+**Quit** で終了した時や異常終了した時も、数秒〜10秒ほどで自動的に再起動します（ネット接続時間などの計測は最初からになります）。
+
+- **完全に終了したい時**：メニューの「⚙️ その他」→「🚀 自動起動・常時起動」をクリックしてOFF（チェックなし）にしてから、**Quit** を押してください。
+- **アップデート・削除する時**：上の手順で終了してから、アプリを置き換え・削除してください。
+- 自動で起動しない時は、**システム設定 → 一般 → ログイン項目** で Wi-Fi Monitor のバックグラウンド実行が許可されているか確認してください。
+
+---
+
+## 🛠 ソースから起動・ビルドする
+
+Python 3.9 以上が必要です。
 
 ```bash
-# 仮想環境を作成して有効化
 python3 -m venv .venv
 source .venv/bin/activate
+pip install -r requirements.txt
 
-# 必要なパッケージをインストール (rumps, pyobjc等)
-pip install rumps pyobjc
-```
-
----
-
-## 🚀 起動方法
-
-```bash
+# そのまま起動（自動起動・常時起動は .app のみの機能です）
 python "FreeWifi Connection Checker.py"
+
+# .app をビルド（dist/ に作成されます）
+pip install py2app
+python setup.py py2app
 ```
 
-起動すると、画面右上のメニューバーにアイコンが表示されます。
-（※ 初回起動時、現在接続しているWi-Fiの名前(SSID)を正確に取得するために、macOSから**位置情報の利用許可**を求められる場合があります。許可すると正しいWi-Fi名が表示されるようになります）
-
-アプリを終了させる場合は、メニューの一番下にある **Quit** をクリックするか、起動したターミナルで `Ctrl + C` を押してください。
+`v` で始まるタグをプッシュすると、GitHub Actions が .app をビルドしてリリースを作成します。
 
 ---
 
@@ -73,5 +90,6 @@ python "FreeWifi Connection Checker.py"
 
 非通知Wi-Fiの設定や、アプリの状態を保存するファイルは以下の場所に自動生成されます。
 - `~/.wifimonitor_safe_ssids.json` （非通知Wi-Fiリスト）
-- `~/.wifimonitor_settings.json` （VPN表示などの設定）
+- `~/.wifimonitor_settings.json` （VPN表示・自動起動などの設定）
 - `~/.wifimonitor.log` （トラブルシューティング用ログ記録）
+- `~/Library/LaunchAgents/com.onoayami.wifimonitor.plist` （自動起動の登録。OFFにすると削除されます）
