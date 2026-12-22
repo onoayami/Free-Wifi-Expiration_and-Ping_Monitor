@@ -6,13 +6,11 @@
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" stroke="#ddd8ca" stroke-width="3"/>
   <!-- Wi-Fi -->
-  <g fill="none" stroke="url(#teal)" stroke-width="72" stroke-linecap="round">
-    <path d="M 171 403 A 380 380 0 0 1 709 403"/>
-    <path d="M 281 513 A 225 225 0 0 1 552 477"/>
+  <g fill="none" stroke="url(#teal)" stroke-width="74" stroke-linecap="round">
+    <path d="M 229 389 A 400 400 0 0 1 795 389"/>
+    <path d="M 339 499 A 245 245 0 0 1 685 499"/>
   </g>
-  <circle cx="440" cy="672" r="56" fill="#f2444f"/>
-  <!-- タイマー -->
-  <circle cx="690" cy="684" r="172" fill="#fbf9f4"/>
-  <circle cx="690" cy="684" r="130" fill="#fff" stroke="url(#amber)" stroke-width="50"/>
-  <path d="M 690 612 V 684 L 738 712" fill="none" stroke="#4a4a4a" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- タイマー（Wi-Fiマークの点） -->
+  <circle cx="512" cy="672" r="103" fill="#fff" stroke="url(#amber)" stroke-width="44"/>
+  <path d="M 512 612 V 672 L 552 695" fill="none" stroke="#4a4a4a" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
